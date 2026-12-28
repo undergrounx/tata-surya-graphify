@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<title>Tata surya proyek</title>
+<style>
+:root { color-scheme: dark }
+* { box-sizing: border-box }
+body { margin: 0; min-height: 100dvh; display: grid; place-items: center; padding: 24px; background: #05070d; color: #e8ecf5; font: 16px/1.5 system-ui, sans-serif }
+form { width: 100%; max-width: 340px; display: grid; gap: 12px }
+h1 { margin: 0; font-size: 22px; font-weight: 600 }
+p { margin: 0; color: #a4aec2 }
+input, button { width: 100%; min-height: 48px; border-radius: 10px; font: inherit }
+input { padding: 0 14px; border: 1px solid #36415a; background: #0e1422; color: inherit }
+button { border: 0; background: #ffc46b; color: #1b1200; font-weight: 600; cursor: pointer }
+button:disabled { opacity: .6; cursor: wait }
+:focus-visible { outline: 2px solid #5ca9ff; outline-offset: 2px }
+#pesan { min-height: 24px; color: #ffb4a8 }
+</style>
+</head>
+<body>
+<form id="f">
+<h1>Tata surya proyek</h1>
+<p>Masukkan sandi yang kamu terima untuk membukanya.</p>
+<label for="s">Sandi</label>
+<input id="s" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" required>
+<button id="b">Buka</button>
+<p id="pesan" role="alert"></p>
+</form>
+<script>
+const AKAR = new URL('./', location.href.split('#')[0]).href, INI = '' && location.pathname.replace(/index\.html$/, '').split('/').filter(Boolean).pop() + '/', INGAT = 'sandi-tata-surya'
+const f = document.getElementById('f'), s = document.getElementById('s'), b = document.getElementById('b'), pesan = document.getElementById('pesan')
+f.addEventListener('submit', async (e) => {
+  e.preventDefault(); buka(s.value.trim())
+})
+async function ambil(berkas, sandi) {
+  const r = await fetch(berkas, { cache: 'no-cache' })
+  if (!r.ok) throw new Error('unduh')
+  const d = new Uint8Array(await r.arrayBuffer())
+  const bahan = await crypto.subtle.importKey('raw', new TextEncoder().encode(sandi), 'PBKDF2', false, ['deriveKey'])
+  const k = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: d.slice(0, 16), iterations: 600000 }, bahan, { name: 'AES-GCM', length: 256 }, false, ['decrypt'])
+  const isi = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: d.slice(16, 28) }, k, d.slice(28))
+  return new Response(new Blob([isi]).stream().pipeThrough(new DecompressionStream('gzip'))).text()
+}
+async function buka(sandi) {
+  b.disabled = true; b.textContent = 'Membuka...'; pesan.textContent = ''
+  let html, daftar
+  try {
+    [html, daftar] = await Promise.all([ambil('isi.bin', sandi), ambil(AKAR + 'daftar.bin', sandi).then(JSON.parse).catch(() => [])])
+    try { sessionStorage.setItem(INGAT, sandi) } catch {}
+  } catch (x) {
+    try { sessionStorage.removeItem(INGAT) } catch {}
+    pesan.textContent = x.name === 'OperationError' ? 'Sandinya salah, coba lagi.' : 'Gagal membuka. Cek internet atau perbarui browsermu.'
+    b.disabled = false; b.textContent = 'Buka'; s.select(); return
+  }
+  document.open(); document.write(html); document.close()
+  if (daftar.length > 1) pilihan(daftar)
+  ringkasPrivat()
+}
+// daftar yang isinya hanya 'Catatan privat' berulang diringkas menjadi satu baris
+function ringkasPrivat() {
+  for (const w of [document.getElementById('isi'), document.getElementById('hasil')]) {
+    if (!w) continue
+    const jalan = () => {
+      const r = [...w.querySelectorAll('.br')].filter((e) => e.textContent.startsWith('Catatan privat') && !e.dataset.jumlah)
+      if (r.length < 2) return
+      r[0].dataset.jumlah = r.length; r[0].querySelector('span').textContent = r.length + ' catatan privat'; r[0].style.pointerEvents = 'none'
+      r.slice(1).forEach((e) => e.remove())
+    }
+    new MutationObserver(jalan).observe(w, { childList: true }); jalan()
+  }
+}
+// pilihan pindah ke tata surya orang lain; nama ditulis sebagai teks biasa
+function pilihan(daftar) {
+  const g = document.createElement('style')
+  g.textContent = '#pindah{position:fixed;z-index:4;top:14px;left:max(50%,500px);transform:translateX(-50%);height:44px;max-width:220px;padding:0 12px;border-radius:11px;border:1px solid rgb(141 154 175/.34);background:#070d1a;color:#fff;font:inherit;font-size:16px}@media(max-width:860px){#pindah{left:auto;right:12px;top:16px;transform:none;width:104px}#judul{right:128px!important}#judul h1,#judul p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}'
+  const p = document.createElement('select'); p.id = 'pindah'; p.setAttribute('aria-label', 'Pindah ke tata surya lain')
+  for (const o of daftar) p.append(new Option(o.nama, o.alamat, false, o.alamat === INI))
+  p.onchange = () => { location.href = AKAR + p.value }
+  document.head.append(g); document.body.append(p)
+}
+try { const ingat = sessionStorage.getItem(INGAT); if (ingat) buka(ingat) } catch {}
+</script>
+</body>
+</html>
